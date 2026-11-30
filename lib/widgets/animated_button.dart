@@ -1,39 +1,63 @@
 import 'package:flutter/material.dart';
 
+import '../config/app_theme.dart';
 import '../core/app_motion.dart';
-import '../theme/app_colors.dart';
 import 'tactile_press.dart';
 
-/// Tombol utama: permukaan emerald solid, sudut 14, tinggi 56.
-/// Transisi label <-> spinner memakai AnimatedSwitcher (fade + scale halus).
-class PrimaryButton extends StatelessWidget {
-  const PrimaryButton({
+enum AnimatedButtonVariant { primary, outline, danger }
+
+/// Tombol mobile: tinggi 52px (nyaman untuk ibu jari), sudut 14,
+/// micro-interaction mengecil ke 97% saat ditekan, dan AnimatedSwitcher
+/// untuk transisi label <-> spinner.
+class AnimatedButton extends StatelessWidget {
+  const AnimatedButton({
     super.key,
     required this.label,
     this.onPressed,
     this.isLoading = false,
     this.icon,
+    this.variant = AnimatedButtonVariant.primary,
   });
 
   final String label;
   final VoidCallback? onPressed;
   final bool isLoading;
   final IconData? icon;
+  final AnimatedButtonVariant variant;
 
   @override
   Widget build(BuildContext context) {
     final enabled = onPressed != null && !isLoading;
+
+    final (Color background, Color foreground, Color border) = switch (variant) {
+      AnimatedButtonVariant.primary => (
+          enabled ? AppColors.accent : AppColors.accentMuted,
+          Colors.white,
+          Colors.transparent,
+        ),
+      AnimatedButtonVariant.outline => (
+          AppColors.surface,
+          enabled ? AppColors.ink : AppColors.inkFaint,
+          enabled ? AppColors.ink : AppColors.lineStrong,
+        ),
+      AnimatedButtonVariant.danger => (
+          enabled ? AppColors.danger : AppColors.dangerLine,
+          Colors.white,
+          Colors.transparent,
+        ),
+    };
 
     return TactilePress(
       onTap: enabled ? onPressed : null,
       child: AnimatedContainer(
         duration: AppMotion.fast,
         curve: AppMotion.curve,
-        height: 56,
+        height: 52,
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: enabled ? AppColors.accent : AppColors.accentMuted,
+          color: background,
           borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: border, width: 1.2),
         ),
         child: AnimatedSwitcher(
           duration: AppMotion.fast,
@@ -49,13 +73,13 @@ class PrimaryButton extends StatelessWidget {
             );
           },
           child: isLoading
-              ? const SizedBox(
-                  key: ValueKey('loading'),
-                  width: 20,
-                  height: 20,
+              ? SizedBox(
+                  key: const ValueKey('loading'),
+                  width: 19,
+                  height: 19,
                   child: CircularProgressIndicator(
                     strokeWidth: 2.2,
-                    valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                    valueColor: AlwaysStoppedAnimation<Color>(foreground),
                   ),
                 )
               : Row(
@@ -64,16 +88,16 @@ class PrimaryButton extends StatelessWidget {
                   children: [
                     Text(
                       label,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 15,
+                      style: TextStyle(
+                        color: foreground,
+                        fontSize: 14.5,
                         fontWeight: FontWeight.w700,
                         letterSpacing: 0.1,
                       ),
                     ),
                     if (icon != null) ...[
                       const SizedBox(width: 8),
-                      Icon(icon, size: 18, color: Colors.white),
+                      Icon(icon, size: 17, color: foreground),
                     ],
                   ],
                 ),

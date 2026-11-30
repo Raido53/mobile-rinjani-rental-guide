@@ -1,60 +1,50 @@
 import 'package:flutter/material.dart';
 
-import '../core/app_motion.dart';
-import '../core/app_route.dart';
-import '../data/auth_repository.dart';
-import '../models/auth_session.dart';
-import '../theme/app_colors.dart';
-import '../widgets/staggered_reveal.dart';
-import 'home_screen.dart';
-import 'login_screen.dart';
+import '../../config/app_theme.dart';
+import '../../config/role_router.dart';
+import '../../core/app_route.dart';
+import '../../models/auth_session.dart';
+import '../../services/auth_repository.dart';
+import '../../widgets/fade_slide_entry.dart';
 
-/// Layar pembuka: memeriksa token tersimpan sambil menampilkan brand.
-/// Hasilnya auto-login ke Home atau lanjut ke Login.
-class SplashScreen extends StatefulWidget {
-  const SplashScreen({super.key, required this.authRepository});
+/// Layar pembuka: memeriksa token + role tersimpan, lalu mengarahkan ke
+/// dashboard role yang sesuai lewat [RoleRouter].
+class SplashCheckScreen extends StatefulWidget {
+  const SplashCheckScreen({super.key, required this.authRepository});
 
   final AuthRepository authRepository;
 
   @override
-  State<SplashScreen> createState() => _SplashScreenState();
+  State<SplashCheckScreen> createState() => _SplashCheckScreenState();
 }
 
-class _SplashScreenState extends State<SplashScreen>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _intro = AnimationController(
-    vsync: this,
-    duration: AppMotion.intro,
-  )..forward();
-
+class _SplashCheckScreenState extends State<SplashCheckScreen> {
   @override
   void initState() {
     super.initState();
-    _decideNextRoute();
+    _bootstrap();
   }
 
-  @override
-  void dispose() {
-    _intro.dispose();
-    super.dispose();
-  }
-
-  Future<void> _decideNextRoute() async {
-    // Baca token dan beri jeda minimum agar brand tidak berkedip.
+  Future<void> _bootstrap() async {
+    // Baca sesi + jeda minimum agar brand tidak berkedip.
     final results = await Future.wait<Object?>([
       widget.authRepository.restoreSession(),
-      Future<void>.delayed(const Duration(milliseconds: 850)),
+      Future<void>.delayed(const Duration(milliseconds: 800)),
     ]);
 
     if (!mounted) return;
 
     final session = results.first as AuthSession?;
-    final Widget next = session == null
-        ? LoginScreen(authRepository: widget.authRepository)
-        : HomeScreen(authRepository: widget.authRepository, session: session);
 
     // pushReplacement + transisi kustom: splash tidak bisa di-back.
-    Navigator.of(context).pushReplacement(AppPageRoute(page: next));
+    Navigator.of(context).pushReplacement(
+      AppPageRoute(
+        page: RoleRouter.homeFor(
+          authRepository: widget.authRepository,
+          session: session,
+        ),
+      ),
+    );
   }
 
   @override
@@ -62,8 +52,7 @@ class _SplashScreenState extends State<SplashScreen>
     return Scaffold(
       backgroundColor: AppColors.canvas,
       body: Center(
-        child: StaggeredReveal(
-          animation: introStage(_intro, 0, 0.7),
+        child: FadeSlideEntry(
           offsetY: 12,
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -98,7 +87,7 @@ class _SplashScreenState extends State<SplashScreen>
               ),
               const SizedBox(height: 6),
               const Text(
-                'Menyiapkan sesi…',
+                'Memeriksa sesi & role akun…',
                 style: TextStyle(fontSize: 12.5, color: AppColors.inkMuted),
               ),
               const SizedBox(height: 28),

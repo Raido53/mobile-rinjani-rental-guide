@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 
-import 'data/auth_repository.dart';
-import 'screens/splash_screen.dart';
-import 'theme/app_theme.dart';
+import 'config/app_theme.dart';
+import 'screens/auth/splash_check_screen.dart';
+import 'services/auth_repository.dart';
 
 class RinjaniApp extends StatelessWidget {
   const RinjaniApp({super.key, required this.authRepository});
@@ -15,7 +15,7 @@ class RinjaniApp extends StatelessWidget {
       title: 'Rinjani Rental',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light,
-      home: SplashScreen(authRepository: authRepository),
+      home: SplashCheckScreen(authRepository: authRepository),
     );
   }
 }

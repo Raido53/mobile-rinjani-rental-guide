@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../config/app_theme.dart';
 import '../core/app_motion.dart';
-import '../theme/app_colors.dart';
 
 enum BannerTone { error, success, info }
 
@@ -66,9 +66,9 @@ class _BannerBody extends StatelessWidget {
           Icons.error_outline_rounded,
         ),
       BannerTone.success => (
-          AppColors.accentTint,
+          AppColors.successTint,
           AppColors.accentMuted,
-          AppColors.accent,
+          AppColors.success,
           Icons.check_circle_outline_rounded,
         ),
       BannerTone.info => (

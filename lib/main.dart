@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'app.dart';
-import 'data/auth_repository.dart';
+import 'services/auth_repository.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();

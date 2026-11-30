@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 
+import '../config/app_theme.dart';
 import '../core/app_motion.dart';
-import '../theme/app_colors.dart';
 
-/// Label kecil di atas field, huruf kapital dengan letter-spacing lebar
-/// supaya hirarki tipe jelas (judul vs label vs isi).
+/// Label kecil di atas field + TextFormField dengan validasi saat pengguna
+/// mengetik (autovalidateMode.onUserInteraction).
 class AppTextField extends StatefulWidget {
   const AppTextField({
     super.key,
@@ -18,6 +18,7 @@ class AppTextField extends StatefulWidget {
     this.enabled = true,
     this.onSubmitted,
     this.autofillHints,
+    this.validator,
   });
 
   final String label;
@@ -30,6 +31,7 @@ class AppTextField extends StatefulWidget {
   final bool enabled;
   final ValueChanged<String>? onSubmitted;
   final Iterable<String>? autofillHints;
+  final FormFieldValidator<String>? validator;
 
   @override
   State<AppTextField> createState() => _AppTextFieldState();
@@ -53,14 +55,16 @@ class _AppTextFieldState extends State<AppTextField> {
           ),
         ),
         const SizedBox(height: 8),
-        TextField(
+        TextFormField(
           controller: widget.controller,
           obscureText: _obscured,
           enabled: widget.enabled,
           keyboardType: widget.keyboardType,
           textInputAction: widget.textInputAction,
-          onSubmitted: widget.onSubmitted,
+          onFieldSubmitted: widget.onSubmitted,
           autofillHints: widget.autofillHints,
+          validator: widget.validator,
+          autovalidateMode: AutovalidateMode.onUserInteraction,
           cursorColor: AppColors.accent,
           style: const TextStyle(
             fontSize: 14.5,
@@ -83,6 +87,9 @@ class _AppTextFieldState extends State<AppTextField> {
                 ? null
                 : IconButton(
                     splashRadius: 20,
+                    tooltip: _obscured
+                        ? 'Tampilkan kata sandi'
+                        : 'Sembunyikan kata sandi',
                     onPressed: () => setState(() => _obscured = !_obscured),
                     // Ikon berganti dengan fade singkat, bukan lompat.
                     icon: AnimatedSwitcher(

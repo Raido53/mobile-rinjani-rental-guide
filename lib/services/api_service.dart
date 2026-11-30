@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
+import '../config/api_config.dart';
 import '../models/app_user.dart';
 import '../models/auth_session.dart';
 
@@ -23,7 +24,7 @@ class ApiException implements Exception {
 ///
 /// Kontrak yang diasumsikan (menunggu konfirmasi Anggota A):
 /// - POST /login   { email, password }            -> { token, user }
-/// - GET  /me      (Bearer token)                 -> { user }  (atau objek user langsung)
+/// - GET  /me      (Bearer token)                 -> { user } (atau objek user langsung)
 /// - POST /logout  (Bearer token)                 -> 204 / { message }
 class ApiService {
   ApiService({http.Client? client}) : _client = client ?? http.Client();
@@ -32,25 +33,9 @@ class ApiService {
 
   static const String _log = '[API]';
 
-  /// TODO: Sambungkan ke endpoint Anggota A.
-  /// Ganti tanpa menyentuh kode:
-  /// flutter run --dart-define=API_BASE_URL=https://domain.test/api
-  static const String baseUrl = String.fromEnvironment(
-    'API_BASE_URL',
-    defaultValue: 'http://10.0.2.2:8000/api',
-  );
-
-  /// Mode dummy aktif selama kontrak JSON final belum diterima.
-  /// Matikan saat API siap: --dart-define=USE_DUMMY_API=false
-  static const bool useDummyApi = bool.fromEnvironment(
-    'USE_DUMMY_API',
-    defaultValue: true,
-  );
-
-  /// Kata sandi yang diterima pada mode dummy (dipakai layar login untuk petunjuk demo).
-  static const String demoPassword = 'rinjani123';
-
-  static const Duration _timeout = Duration(seconds: 15);
+  static String get baseUrl => ApiConfig.baseUrl;
+  static bool get useDummyApi => ApiConfig.useDummyApi;
+  static String get demoPassword => ApiConfig.demoPassword;
 
   Map<String, String> _headers({String? token}) {
     return {
@@ -67,14 +52,24 @@ class ApiService {
   Future<AuthSession> login({
     required String email,
     required String password,
+    UserRole? simulatedRole,
   }) async {
-    if (useDummyApi) return _dummyLogin(email: email, password: password);
+    if (useDummyApi) {
+      return _dummyLogin(
+        email: email,
+        password: password,
+        simulatedRole: simulatedRole,
+      );
+    }
 
     final payload = await _request(
       'POST',
-      '/login',
-      // TODO: Sambungkan ke endpoint Anggota A — cek nama device_name bila tidak dipakai.
-      body: {'email': email, 'password': password, 'device_name': 'mobile-app'},
+      ApiConfig.loginPath,
+      body: {
+        'email': email,
+        'password': password,
+        'device_name': ApiConfig.deviceName,
+      },
     );
 
     final token = payload['token'];
@@ -94,35 +89,44 @@ class ApiService {
     return AuthSession(token: token, user: AppUser.fromJson(userJson));
   }
 
-  /// Dipakai tombol "Uji koneksi API" untuk membuktikan header Bearer diterima server.
-  Future<AppUser> me({required String token}) async {
+  /// Dipakai tombol "Uji koneksi API" untuk membuktikan header Bearer diterima.
+  /// [cachedUser] hanya dipakai mode dummy agar identitas & role tetap konsisten.
+  Future<AppUser> me({required String token, AppUser? cachedUser}) async {
     if (useDummyApi) {
       await Future<void>.delayed(const Duration(milliseconds: 600));
-      if (kDebugMode) debugPrint('$_log [dummy] ← HTTP 200 /me');
-      // TODO: Sambungkan ke endpoint Anggota A — user dummy, bukan data nyata.
-      return const AppUser(
-        id: 1,
-        name: 'Bima Saputra',
-        email: 'bima@rinjani.id',
-        role: 'pendaki',
-      );
+      if (kDebugMode) debugPrint('$_log [dummy] ← HTTP 200 ${ApiConfig.mePath}');
+      return cachedUser ??
+          const AppUser(
+            id: 1,
+            name: 'Bima Saputra',
+            email: 'bima@rinjani.id',
+            role: UserRole.customer,
+          );
     }
 
-    final payload = await _request('GET', '/me', token: token);
+    final payload = await _request('GET', ApiConfig.mePath, token: token);
     final userJson = payload['user'] ?? payload['data'] ?? payload;
     if (userJson is! Map<String, dynamic>) {
       throw const ApiException('Format profil dari server belum sesuai kontrak.');
     }
-    return AppUser.fromJson(userJson);
+
+    final user = AppUser.fromJson(userJson);
+    // Bila server tidak mengirim role pada /me, pertahankan role dari sesi awal.
+    if (user.role == null && cachedUser?.role != null) {
+      return user.copyWith(role: cachedUser!.role);
+    }
+    return user;
   }
 
   Future<void> logout({required String token}) async {
     if (useDummyApi) {
-      if (kDebugMode) debugPrint('$_log [dummy] ← HTTP 204 /logout');
+      if (kDebugMode) {
+        debugPrint('$_log [dummy] ← HTTP 204 ${ApiConfig.logoutPath}');
+      }
       return;
     }
     // TODO: Sambungkan ke endpoint Anggota A.
-    await _request('POST', '/logout', token: token);
+    await _request('POST', ApiConfig.logoutPath, token: token);
   }
 
   // ---------------------------------------------------------------------------
@@ -151,9 +155,11 @@ class ApiService {
           ),
         _ => throw ApiException('Metode HTTP $method belum didukung.'),
       };
-      response = await future.timeout(_timeout);
+      response = await future.timeout(ApiConfig.timeout);
     } on TimeoutException {
-      if (kDebugMode) debugPrint('$_log ✕ timeout ${_timeout.inSeconds}s pada $path');
+      if (kDebugMode) {
+        debugPrint('$_log ✕ timeout ${ApiConfig.timeout.inSeconds}s pada $path');
+      }
       throw const ApiException(
         'Server tidak merespons. Periksa koneksi atau alamat API.',
       );
@@ -204,7 +210,7 @@ class ApiService {
 
     return switch (statusCode) {
       401 => 'Email atau kata sandi tidak sesuai.',
-      403 => 'Akun ini belum diberi akses ke aplikasi mobile.',
+      403 => 'Akun ini tidak memiliki akses ke halaman atau data tersebut.',
       404 => 'Endpoint belum tersedia di server ($baseUrl).',
       422 => serverMessage is String
           ? serverMessage
@@ -227,16 +233,23 @@ class ApiService {
   Future<AuthSession> _dummyLogin({
     required String email,
     required String password,
+    UserRole? simulatedRole,
   }) async {
     // Simulasi latensi jaringan supaya animasi loading tombol benar-benar terlihat.
     await Future<void>.delayed(const Duration(milliseconds: 900));
 
     if (password != demoPassword) {
       if (kDebugMode) debugPrint('$_log [dummy] ← HTTP 401 POST /login');
-      throw const ApiException('Email atau kata sandi tidak sesuai.', statusCode: 401);
+      throw const ApiException(
+        'Email atau kata sandi tidak sesuai.',
+        statusCode: 401,
+      );
     }
 
-    if (kDebugMode) debugPrint('$_log [dummy] ← HTTP 200 POST /login');
+    final role = simulatedRole ?? UserRole.customer;
+    if (kDebugMode) {
+      debugPrint('$_log [dummy] ← HTTP 200 POST /login (role: ${role.storageValue})');
+    }
 
     final handle = email.split('@').first;
     final name = handle
@@ -246,12 +259,12 @@ class ApiService {
         .join(' ');
 
     return AuthSession(
-      token: '9|demo-${DateTime.now().millisecondsSinceEpoch}',
+      token: '9|demo-${role.storageValue}-${DateTime.now().millisecondsSinceEpoch}',
       user: AppUser(
         id: 1,
         name: name.isEmpty ? 'Pendaki Rinjani' : name,
         email: email,
-        role: 'pendaki',
+        role: role,
       ),
     );
   }
